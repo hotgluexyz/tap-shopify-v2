@@ -62,8 +62,7 @@ def has_refresh_token(config: dict) -> bool:
 
 def needs_expiring_token_migration(config: dict) -> bool:
     """Return True when a non-expiring access_token should be exchanged for an expiring pair."""
-    flag = plain_config_value(config.get("migrate_to_expiring_token"))
-    if flag is not True and str(flag).lower() != "true":
+    if config.get("migrate_to_expiring_token", False) != True:
         return False
     return bool(plain_config_value(config.get("access_token"))) and not has_refresh_token(config)
 
