@@ -91,8 +91,11 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
     def _legacy_permanent_token(self) -> str | None:
         """Permanent offline token: access_token present, no refresh_token, no expires_in."""
         cfg = self._tap_config()
+        if needs_expiring_token_migration(cfg):
+            return None
+
         access_token = plain_config_value(cfg.get("access_token"))
-        if not access_token or needs_expiring_token_migration(cfg):
+        if not access_token:
             return None
         if has_refresh_token(cfg) or plain_config_value(cfg.get("expires_in")) is not None:
             return None
@@ -169,8 +172,11 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
             return True
 
         cfg = self._tap_config()
+        if needs_expiring_token_migration(cfg):
+            return False
+
         access_token = plain_config_value(cfg.get("access_token"))
-        if not access_token or needs_expiring_token_migration(cfg):
+        if not access_token:
             return False
 
         expires_in = plain_config_value(cfg.get("expires_in"))
