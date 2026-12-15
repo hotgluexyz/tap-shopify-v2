@@ -299,8 +299,8 @@ def test_migrate_to_expiring_token_exchanges_once_and_persists(mock_post, tmp_pa
     assert authenticator.auth_headers["X-Shopify-Access-Token"] == "shpat-expiring"
 
     mock_post.assert_called_once()
-    assert mock_post.call_args.args[0] == "https://acme.myshopify.com/admin/oauth/access_token"
-    assert mock_post.call_args.kwargs["data"] == {
+    assert mock_post.call_args[0][0] == "https://acme.myshopify.com/admin/oauth/access_token"
+    assert mock_post.call_args[1]["data"] == {
         "client_id": "cid",
         "client_secret": "sec",
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
