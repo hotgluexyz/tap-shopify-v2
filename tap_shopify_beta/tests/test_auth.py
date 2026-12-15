@@ -315,6 +315,6 @@ def test_migrate_to_expiring_token_exchanges_once_and_persists(mock_post, tmp_pa
     assert saved["refresh_token"] == "shprt-new"
     assert saved["expires_in"] > 1_000_000_000
 
-    fresh = _make_authenticator(config)
+    fresh = _make_authenticator(json.loads(config_file.read_text()))
     assert fresh.auth_headers["X-Shopify-Access-Token"] == "shpat-expiring"
     mock_post.assert_called_once()
