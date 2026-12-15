@@ -6,11 +6,6 @@ with ``grant_type=refresh_token`` when the access token is missing or past
 expiry. ``expires_in`` in config may be seconds until expiry or a Unix epoch
 after a refresh; see ``is_token_valid()``.
 
-With ``migrate_to_expiring_token: true`` and no ``refresh_token``, the stored
-non-expiring token is exchanged once for an expiring token pair (Shopify's
-"migrate all installations at once" option). The new tokens are written to the
-config, so later runs use the normal refresh flow.
-
 Background on expiring tokens:
 https://shopify.dev/docs/apps/build/authentication-authorization/migrate-to-expiring-offline-access-tokens
 """
