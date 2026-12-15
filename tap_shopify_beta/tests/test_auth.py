@@ -294,7 +294,7 @@ def test_migrate_to_expiring_token_exchanges_once_and_persists(mock_post, tmp_pa
     mock_post.return_value = response
     authenticator = _make_authenticator(config)
     authenticator._tap.config_file = str(config_file)
-    authenticator._tap.confirm_fetch_access_token_support = MagicMock(return_value=True)
+    authenticator._tap.confirm_fetch_access_token_support = MagicMock(return_value=False)
 
     assert authenticator.auth_headers["X-Shopify-Access-Token"] == "shpat-expiring"
 
@@ -309,7 +309,6 @@ def test_migrate_to_expiring_token_exchanges_once_and_persists(mock_post, tmp_pa
         "requested_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
         "expiring": "1",
     }
-    authenticator._tap.confirm_fetch_access_token_support.assert_not_called()
     saved = json.loads(config_file.read_text())
     assert saved["access_token"] == "shpat-expiring"
     assert saved["refresh_token"] == "shprt-new"

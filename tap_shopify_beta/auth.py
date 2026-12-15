@@ -123,11 +123,6 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
         if legacy_token is not None:
             self._mark_legacy_token_valid(legacy_token)
             return
-        if needs_expiring_token_migration(self._tap_config()):
-            # The Hotglue access token API only refreshes; exchange with Shopify directly.
-            self.logger.info("Migrating non-expiring Shopify access token to an expiring token.")
-            self.update_access_token_locally()
-            return
         super().update_access_token()
 
     @property
