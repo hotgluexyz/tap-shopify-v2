@@ -6,6 +6,11 @@ with ``grant_type=refresh_token`` when the access token is missing or past
 expiry. ``expires_in`` in config may be seconds until expiry or a Unix epoch
 after a refresh; see ``is_token_valid()``.
 
+With ``migrate_to_expiring_token: true`` and no ``refresh_token``, the stored
+non-expiring token is exchanged once for an expiring token pair (Shopify's
+"migrate all installations at once" option). The new tokens are written to the
+config, so later runs use the normal refresh flow.
+
 Background on expiring tokens:
 https://shopify.dev/docs/apps/build/authentication-authorization/migrate-to-expiring-offline-access-tokens
 """
@@ -60,6 +65,14 @@ def has_refresh_token(config: dict) -> bool:
     return bool(refresh_token)
 
 
+def needs_expiring_token_migration(config: dict) -> bool:
+    """Return True when a non-expiring access_token should be exchanged for an expiring pair."""
+    flag = plain_config_value(config.get("migrate_to_expiring_token"))
+    if flag is not True and str(flag).lower() != "true":
+        return False
+    return bool(plain_config_value(config.get("access_token"))) and not has_refresh_token(config)
+
+
 class ShopifyOAuthAuthenticator(OAuthAuthenticator):
     """OAuth authenticator for Shopify Admin API (expiring offline tokens)."""
 
@@ -84,7 +97,7 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
         """Permanent offline token: access_token present, no refresh_token, no expires_in."""
         cfg = self._tap_config()
         access_token = plain_config_value(cfg.get("access_token"))
-        if not access_token:
+        if not access_token or needs_expiring_token_migration(cfg):
             return None
         if has_refresh_token(cfg) or plain_config_value(cfg.get("expires_in")) is not None:
             return None
@@ -112,12 +125,27 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
         if legacy_token is not None:
             self._mark_legacy_token_valid(legacy_token)
             return
+        if needs_expiring_token_migration(self._tap_config()):
+            # The Hotglue access token API only refreshes; exchange with Shopify directly.
+            self.logger.info("Migrating non-expiring Shopify access token to an expiring token.")
+            self.update_access_token_locally()
+            return
         super().update_access_token()
 
     @property
     def oauth_request_body(self) -> dict:
         """Build the Shopify token exchange or refresh request body."""
         config = self._tap_config()
+        if needs_expiring_token_migration(config):
+            return {
+                "client_id": plain_config_value(config["client_id"]),
+                "client_secret": plain_config_value(config["client_secret"]),
+                "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                "subject_token": plain_config_value(config["access_token"]),
+                "subject_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+                "requested_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+                "expiring": "1",
+            }
         refresh_token = plain_config_value(config.get("refresh_token"))
         if has_refresh_token(config):
             return {
@@ -147,7 +175,7 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
 
         cfg = self._tap_config()
         access_token = plain_config_value(cfg.get("access_token"))
-        if not access_token:
+        if not access_token or needs_expiring_token_migration(cfg):
             return False
 
         expires_in = plain_config_value(cfg.get("expires_in"))
