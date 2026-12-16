@@ -60,6 +60,13 @@ def has_refresh_token(config: dict) -> bool:
     return bool(refresh_token)
 
 
+def needs_expiring_token_migration(config: dict) -> bool:
+    """Return True when a non-expiring access_token should be exchanged for an expiring pair."""
+    if config.get("migrate_to_expiring_token", False) != True:
+        return False
+    return bool(plain_config_value(config.get("access_token"))) and not has_refresh_token(config)
+
+
 class ShopifyOAuthAuthenticator(OAuthAuthenticator):
     """OAuth authenticator for Shopify Admin API (expiring offline tokens)."""
 
@@ -83,6 +90,9 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
     def _legacy_permanent_token(self) -> str | None:
         """Permanent offline token: access_token present, no refresh_token, no expires_in."""
         cfg = self._tap_config()
+        if needs_expiring_token_migration(cfg):
+            return None
+
         access_token = plain_config_value(cfg.get("access_token"))
         if not access_token:
             return None
@@ -118,6 +128,16 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
     def oauth_request_body(self) -> dict:
         """Build the Shopify token exchange or refresh request body."""
         config = self._tap_config()
+        if needs_expiring_token_migration(config):
+            return {
+                "client_id": plain_config_value(config["client_id"]),
+                "client_secret": plain_config_value(config["client_secret"]),
+                "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                "subject_token": plain_config_value(config["access_token"]),
+                "subject_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+                "requested_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+                "expiring": "1",
+            }
         refresh_token = plain_config_value(config.get("refresh_token"))
         if has_refresh_token(config):
             return {
@@ -146,6 +166,9 @@ class ShopifyOAuthAuthenticator(OAuthAuthenticator):
             return True
 
         cfg = self._tap_config()
+        if needs_expiring_token_migration(cfg):
+            return False
+
         access_token = plain_config_value(cfg.get("access_token"))
         if not access_token:
             return False

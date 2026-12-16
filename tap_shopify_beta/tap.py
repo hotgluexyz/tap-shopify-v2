@@ -116,6 +116,15 @@ class TapshopifyBeta(Tap):
             description="Refresh token lifetime in seconds from Shopify",
         ),
         th.Property(
+            "migrate_to_expiring_token",
+            th.BooleanType,
+            required=False,
+            description=(
+                "Exchange a non-expiring access_token for an expiring access/refresh "
+                "token pair when no refresh_token is configured"
+            ),
+        ),
+        th.Property(
             "redirect_uri",
             th.StringType,
             required=False,

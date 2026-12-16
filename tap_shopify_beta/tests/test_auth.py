@@ -1,5 +1,6 @@
 """Tests for Shopify OAuth authentication."""
 
+import json
 import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -266,3 +267,53 @@ def test_auth_headers_use_shopify_header_not_bearer(mock_super_update):
     mock_super_update.assert_not_called()
     assert headers["X-Shopify-Access-Token"] == "shpat-fake-token"
     assert "Authorization" not in headers
+
+
+@patch("hotglue_singer_sdk.authenticators.requests.post")
+def test_migrate_to_expiring_token_exchanges_once_and_persists(mock_post, tmp_path):
+    """Flagged legacy token is exchanged for an expiring pair, written to config, and not exchanged again."""
+    config_file = tmp_path / "config.json"
+    config = {
+        "shop": "acme",
+        "client_id": "cid",
+        "client_secret": "sec",
+        "access_token": "shpat-legacy",
+        "refresh_token": None,
+        "migrate_to_expiring_token": True,
+    }
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps(
+        {
+            "access_token": "shpat-expiring",
+            "refresh_token": "shprt-new",
+            "expires_in": 3600,
+            "refresh_token_expires_in": 7776000,
+        }
+    ).encode()
+    mock_post.return_value = response
+    authenticator = _make_authenticator(config)
+    authenticator._tap.config_file = str(config_file)
+    authenticator._tap.confirm_fetch_access_token_support = MagicMock(return_value=False)
+
+    assert authenticator.auth_headers["X-Shopify-Access-Token"] == "shpat-expiring"
+
+    mock_post.assert_called_once()
+    assert mock_post.call_args[0][0] == "https://acme.myshopify.com/admin/oauth/access_token"
+    assert mock_post.call_args[1]["data"] == {
+        "client_id": "cid",
+        "client_secret": "sec",
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "subject_token": "shpat-legacy",
+        "subject_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+        "requested_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
+        "expiring": "1",
+    }
+    saved = json.loads(config_file.read_text())
+    assert saved["access_token"] == "shpat-expiring"
+    assert saved["refresh_token"] == "shprt-new"
+    assert saved["expires_in"] > 1_000_000_000
+
+    fresh = _make_authenticator(json.loads(config_file.read_text()))
+    assert fresh.auth_headers["X-Shopify-Access-Token"] == "shpat-expiring"
+    mock_post.assert_called_once()
