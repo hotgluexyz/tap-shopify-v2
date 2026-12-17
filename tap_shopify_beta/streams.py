@@ -47,7 +47,7 @@ try:
     with open(config_path, "r") as jsonfile:
         data = json.load(jsonfile)
 except FileNotFoundError:
-    if "--about" not in sys.argv:
+    if "--about" not in sys.argv and "--request-context" not in sys.argv:
         raise
     data = {}
 
