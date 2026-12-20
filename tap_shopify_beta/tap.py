@@ -132,6 +132,14 @@ class TapshopifyBeta(Tap):
         ),
     ).to_dict()
 
+    @staticmethod
+    def get_request_context() -> dict:
+        """Return the shop origin template, leaving the API version in the request path."""
+        return {
+            "base_url": "https://{config.shop}.myshopify.com",
+            "headers": {"X-Shopify-Access-Token": "{auth.access_token}"},
+        }
+
     @classmethod
     def access_token_support(cls, connector: Optional[Any] = None):
         """Authenticator and token URL for the ``--access-token`` CLI.
